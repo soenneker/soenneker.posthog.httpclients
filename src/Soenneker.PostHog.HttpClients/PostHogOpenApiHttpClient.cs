@@ -16,7 +16,7 @@ public sealed class PostHogOpenApiHttpClient : IPostHogOpenApiHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private readonly string _cacheKey = $"{nameof(PostHogOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private readonly string _cacheKey = CreateCacheKey();
 
     public PostHogOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -31,8 +31,8 @@ public sealed class PostHogOpenApiHttpClient : IPostHogOpenApiHttpClient
             {
                 var apiKey = state.config.GetStringStrict("PostHog:ApiKey");
                 string authHeaderName = state.config["PostHog:AuthHeaderName"] ?? "Authorization";
-                string authHeaderValueTemplate = state.config["PostHog:AuthHeaderValueTemplate"] ?? "Bearer {token}";
-                string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+                string? template = state.config["PostHog:AuthHeaderValueTemplate"];
+                string authHeaderValue = template is null ? "Bearer " + apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
                 return new HttpClientOptions
                 {
@@ -43,6 +43,13 @@ public sealed class PostHogOpenApiHttpClient : IPostHogOpenApiHttpClient
                     }
                 };
             }, cancellationToken);
+    }
+
+    private static string CreateCacheKey()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Guid.NewGuid().TryWriteBytes(bytes);
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
